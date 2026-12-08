@@ -26,7 +26,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ persona, notesCount, set
   return (
     <div className="min-h-full flex flex-col items-center justify-center text-center py-10 animate-fade-in">
       <AvatarImage src={persona.avatarUrl} emoji={persona.avatar} name={persona.name} size={56} rounded="rounded-2xl" decorative />
-      <h1 className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">What would you like to study?</h1>
+      <h1 className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">What would you like to learn?</h1>
       <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
         {persona.name} · {persona.title}
       </p>
