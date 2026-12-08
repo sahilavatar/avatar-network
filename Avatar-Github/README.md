@@ -31,6 +31,12 @@ The left bar's Tools section holds browser tools that run on the device, each lo
 - **Scientific calculator:** trig in degrees or radians, logs, powers, roots, n!, nCr/nPr, science constants,
   exact fractions and simplified roots (½ + ⅓ = 5/6, √8 = 2√2), memory, history, and "Explain with [Avatar]" to
   ask the current tutor for the steps. math.js is bundled with the tool, so nothing is fetched.
+- **Flashcards:** cards made from the current Avatar's notebook, an added file (text, Markdown, PDF) or pasted notes,
+  without the model: definitions ("Term: meaning", "X is …", "… is called X"), heading-and-bullet lists, and
+  fill-in-the-blank sentences (key terms, dates, quantities, names). Every card is copied from the notes; a test checks
+  this on every card from the built-in textbooks. Study with a Leitner schedule (missed cards come back the same
+  session, known ones after 1, 2, 4, 8, 16 days), edit or add cards, export to Anki (CSV) or Quizlet, and "Explain
+  with [Avatar]" on any card. Decks are saved on the device and included in backups.
 
 Tools live in `src/tools/`: add one to `TOOLS` in `registry.ts` with a panel component and an icon in `ToolIcons.tsx`.
 

@@ -16,7 +16,8 @@ export const BACKUP_SETTING_KEYS = [
   'lumen_custom_subjects',
   'avatar_goals_v1',
   'avatar_skills_v1',
-  'avatar_theme'
+  'avatar_theme',
+  'avatar_flashcards_v1'
 ] as const;
 
 // When this device last saved a backup (not itself backed up)

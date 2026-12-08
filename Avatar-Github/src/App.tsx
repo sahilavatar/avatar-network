@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Menu, SquarePen } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SubjectId, TeachingStyle, ChatMessage, SourceDocument, Passage, TopicMastery, QuizQuestion, Persona, CreateAvatarPayload } from './types';
@@ -252,6 +252,19 @@ export default function App() {
 
   const currentPersona = allPersonas[currentSubject] || EXPERT_PERSONAS.notes;
   const hasPracticeBank = !!TUTOR_KNOWLEDGE_FOLDERS[currentSubject];
+  // The current Avatar's notebook as plain documents, for tools (practice exams left out)
+  const notebookDocs = useMemo(
+    () =>
+      sources
+        .filter((s) => s.subject === currentSubject && s.enabled && !s.isExam)
+        .map((s) => ({
+          title: s.title,
+          // Older uploads have only their passages, which lost line breaks; still usable for sentence cards
+          text: s.fullText ?? passages.filter((p) => p.srcId === s.id && p.category !== 'Practice Exam Question').map((p) => p.text).join('\n\n')
+        }))
+        .filter((d) => d.text.trim().length > 0),
+    [sources, passages, currentSubject]
+  );
   const avatarSources = sources.filter((s) => s.subject === currentSubject);
   const enabledSourceIds = new Set(sources.filter((s) => s.enabled).map((s) => s.id));
   const activePassagesFor = (subject: SubjectId) => passages.filter((p) => p.subject === subject && enabledSourceIds.has(p.srcId));
@@ -313,7 +326,8 @@ export default function App() {
           dateAdded: new Date().toLocaleDateString(),
           isExam: exam.isExam,
           parsedQuestions: exam.questions,
-          docSummary: exam.summary
+          docSummary: exam.summary,
+          fullText: text
         });
         newPassages.push(...chunks);
         showNotice(
@@ -705,7 +719,8 @@ export default function App() {
         passagesCount: chunks.length,
         tokens: chunks.reduce((sum, p) => sum + p.tokens, 0),
         enabled: true,
-        dateAdded: new Date().toLocaleDateString()
+        dateAdded: new Date().toLocaleDateString(),
+        fullText: payload.supportingDocContent
       };
       setSources((prev) => [doc, ...prev]);
       setPassages((prev) => [...chunks, ...prev]);
@@ -1025,6 +1040,7 @@ export default function App() {
         toolId={openTool}
         onClose={() => setOpenTool(null)}
         avatarName={currentPersona.name.split(' ')[0]}
+        notebook={notebookDocs}
         onAddToNotebook={(name, text) => handleFileUpload([new File([text], name, { type: 'text/plain' })])}
         onAskAvatar={
           isGenerating

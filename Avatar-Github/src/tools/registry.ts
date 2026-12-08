@@ -1,7 +1,8 @@
 import React from 'react';
-import { CalculatorIcon, MergePdfIcon, OcrIcon, SplitPdfIcon } from './ToolIcons';
+import { CalculatorIcon, FlashcardsIcon, MergePdfIcon, OcrIcon, SplitPdfIcon } from './ToolIcons';
+import type { NoteDoc } from './flashcards';
 
-export type ToolId = 'ocr' | 'merge-pdf' | 'split-pdf' | 'calculator';
+export type ToolId = 'ocr' | 'merge-pdf' | 'split-pdf' | 'calculator' | 'flashcards';
 
 export interface ToolPanelProps {
   // Adds text to the current Avatar's notebook, as an upload named `name`
@@ -9,6 +10,8 @@ export interface ToolPanelProps {
   avatarName: string;
   // Closes the tool and asks the current Avatar this question; absent while an answer is being written
   onAskAvatar?: (question: string) => void;
+  // The current Avatar's notebook files, for tools that study from them
+  notebook?: NoteDoc[];
 }
 
 export interface ToolSpec {
@@ -28,6 +31,13 @@ export const TOOLS: ToolSpec[] = [
     description: 'Turn photos of notes and scanned PDFs into text you can copy or add to a notebook. Runs on your device.',
     Icon: OcrIcon,
     Panel: React.lazy(() => import('./panels/OcrTool'))
+  },
+  {
+    id: 'flashcards',
+    name: 'Flashcards',
+    description: 'Turn your notes into flashcards, then study the ones you need most. Every card comes from your notes.',
+    Icon: FlashcardsIcon,
+    Panel: React.lazy(() => import('./panels/FlashcardsTool'))
   },
   {
     id: 'merge-pdf',

@@ -82,6 +82,8 @@ export interface SourceDocument {
   isExam?: boolean;
   parsedQuestions?: QuizQuestion[];
   docSummary?: string;
+  // The upload's text as read, line breaks kept (passages lose them); tools such as Flashcards use it
+  fullText?: string;
 }
 
 export interface TopicMastery {

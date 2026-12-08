@@ -91,3 +91,16 @@ export const CalculatorIcon: React.FC<IconProps> = (p) => (
     )}
   </Frame>
 );
+
+/** Flashcards: a card with a turned-over card behind it */
+export const FlashcardsIcon: React.FC<IconProps> = (p) => (
+  <Frame {...p}>
+    {() => (
+      <>
+        <path d="M7 5.5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-.5" />
+        <rect x="3" y="7.5" width="15" height="13" rx="2" />
+        <path d="M7 12.5h7M7 16h4.5" />
+      </>
+    )}
+  </Frame>
+);
