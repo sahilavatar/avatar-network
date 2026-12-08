@@ -10,7 +10,8 @@ export type ModelRole = 'embed' | 'chat';
 export type WorkerRequest =
   // abortFlag: shared Int32 the app sets to 1 to stop generation; a busy WASM worker
   // can't process an 'abort' message until generation finishes
-  | { type: 'load'; role: ModelRole; abortFlag?: SharedArrayBuffer }
+  // chatModelKey: which modelRegistry entry the chat role loads (default model when absent)
+  | { type: 'load'; role: ModelRole; abortFlag?: SharedArrayBuffer; chatModelKey?: string }
   | { type: 'embed'; id: number; texts: string[] }
   | { type: 'generate'; id: number; messages: ChatTurn[]; maxNewTokens: number; temperature: number }
   | { type: 'abort' };

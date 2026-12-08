@@ -17,7 +17,8 @@ import {
   type PreTrainedTokenizer,
   type ProgressInfo
 } from '@huggingface/transformers';
-import { CHAT_MODEL, EMBEDDING_MODEL } from '../services/modelConfig';
+import { EMBEDDING_MODEL } from '../services/modelConfig';
+import { DEFAULT_CHAT_MODEL, buildsFor, getChatModel, type ChatModelSpec, type ModelBuild } from '../services/modelRegistry';
 import type { ChatTurn, ModelRole, WorkerRequest, WorkerResponse } from './aiWorkerProtocol';
 
 // Models only come from the Hub (pinned revisions, see modelConfig); never probe the app's own origin for /models/*.
@@ -51,31 +52,21 @@ const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
   return run;
 };
 
-type Backend = { device: 'webgpu' | 'wasm'; dtype: string; singleFile?: boolean };
-
-/**
- * Chat model builds to try, best first. The 4-bit builds use a quantized embedding
- * gather that ONNX Runtime's WASM backend can't run, so the CPU path uses int8.
- * The repo config claims every build has external weights, but the int8 build is a
- * single file; transformers.js hangs on the missing data file unless told otherwise.
- */
-async function chatBackendCandidates(): Promise<Backend[]> {
-  const cpu: Backend = { device: 'wasm', dtype: 'int8', singleFile: true };
+/** The model's builds this device can run, best first (see modelRegistry) */
+async function chatBuildsForDevice(spec: ChatModelSpec): Promise<ModelBuild[]> {
   const gpu = (ctx.navigator as any).gpu;
+  let webgpu = false;
+  let shaderF16 = false;
   if (gpu) {
     try {
       const adapter = await gpu.requestAdapter();
-      if (adapter) {
-        const gpuBuilds: Backend[] = adapter.features.has('shader-f16')
-          ? [{ device: 'webgpu', dtype: 'q4f16' }, { device: 'webgpu', dtype: 'q4' }]
-          : [{ device: 'webgpu', dtype: 'q4' }];
-        return [...gpuBuilds, cpu];
-      }
+      webgpu = !!adapter;
+      shaderF16 = !!adapter?.features.has('shader-f16');
     } catch {
-      // Fall through to the CPU build
+      // No usable adapter: CPU builds only
     }
   }
-  return [cpu];
+  return buildsFor(spec, { webgpu, shaderF16 });
 }
 
 function progressReporter(expectedTotal: number) {
@@ -106,18 +97,20 @@ async function loadEmbedder() {
   post({ type: 'ready', device: 'wasm', dtype: EMBEDDING_MODEL.dtype });
 }
 
-async function loadChat() {
-  const candidates = await chatBackendCandidates();
-  const onProgress = progressReporter(CHAT_MODEL.bytesByDtype[candidates[0].dtype] ?? 0);
+async function loadChat(key: string) {
+  const spec = getChatModel(key);
+  const candidates = await chatBuildsForDevice(spec);
+  if (candidates.length === 0) throw new Error(`${spec.label} needs a graphics chip with WebGPU, which this device doesn't have`);
+  const onProgress = progressReporter(candidates[0].bytes);
 
-  post({ type: 'status', message: `Loading ${CHAT_MODEL.label}…` });
-  tokenizer = await AutoTokenizer.from_pretrained(CHAT_MODEL.id, { revision: CHAT_MODEL.revision, progress_callback: onProgress });
+  post({ type: 'status', message: `Loading ${spec.label}…` });
+  tokenizer = await AutoTokenizer.from_pretrained(spec.id, { revision: spec.revision, progress_callback: onProgress });
 
   let lastError: unknown = null;
   for (const candidate of candidates) {
     try {
-      model = await AutoModelForCausalLM.from_pretrained(CHAT_MODEL.id, {
-        revision: CHAT_MODEL.revision,
+      model = await AutoModelForCausalLM.from_pretrained(spec.id, {
+        revision: spec.revision,
         dtype: candidate.dtype as any,
         device: candidate.device,
         ...(candidate.singleFile ? { use_external_data_format: false } : {}),
@@ -138,11 +131,11 @@ async function loadChat() {
       model = null;
       // Unsupported operator or adapter limits on this device; try the next build
       lastError = err;
-      console.warn(`${CHAT_MODEL.label} ${candidate.device}/${candidate.dtype} failed to load:`, err);
-      post({ type: 'status', message: `Trying another ${CHAT_MODEL.label} build for this device…` });
+      console.warn(`${spec.label} ${candidate.device}/${candidate.dtype} failed to load:`, err);
+      post({ type: 'status', message: `Trying another ${spec.label} build for this device…` });
     }
   }
-  throw lastError ?? new Error(`${CHAT_MODEL.label} could not be loaded on this device`);
+  throw lastError ?? new Error(`${spec.label} could not be loaded on this device`);
 }
 
 async function embed(texts: string[]): Promise<number[][]> {
@@ -222,7 +215,7 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
 
   if (msg.type === 'load') {
     if (msg.abortFlag) abortFlag = new Int32Array(msg.abortFlag);
-    const loaders: Record<ModelRole, () => Promise<void>> = { embed: loadEmbedder, chat: loadChat };
+    const loaders: Record<ModelRole, () => Promise<void>> = { embed: loadEmbedder, chat: () => loadChat(msg.chatModelKey ?? DEFAULT_CHAT_MODEL) };
     enqueue(loaders[msg.role]).catch((err) => fail(err));
   } else if (msg.type === 'embed') {
     enqueue(() => embed(msg.texts))

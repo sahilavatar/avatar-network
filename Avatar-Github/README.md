@@ -21,6 +21,16 @@ nothing leaves the device.
 - **Practice and progress.** Practice questions are graded against an answer key; progress counts only questions
   you've answered.
 
+## Tools
+
+The left bar's Tools section holds browser tools that run on the device, each loaded only when opened:
+
+- **Scan to text (OCR):** photos of notes and scanned PDFs to editable text, with "Add to notebook" for the current
+  Avatar. Tesseract (WebAssembly); its engine and English data download from jsDelivr on first use.
+- **Merge PDFs** and **Split PDF** (keep chosen pages, or every page as its own PDF in a zip), with pdf-lib.
+
+Tools live in `src/tools/`: add one to `TOOLS` in `registry.ts` with a panel component and an icon in `ToolIcons.tsx`.
+
 ## Interface
 
 A familiar chat layout: **left bar** with New chat, Models (supported models, device check, download), About and
@@ -80,3 +90,17 @@ The code is released under the [MIT License](../LICENSE). The AI models are not 
 and EmbeddingGemma are downloaded from Hugging Face by each user and are provided under Google's
 [Gemma Terms of Use](https://ai.google.dev/gemma/terms). `public/coi-serviceworker.js` is MIT-licensed (Guido Zuidhof
 and contributors). The sample Avatars' notes and practice questions were written for Avatar Network as demo material.
+
+## Adding a chat model
+
+Chat models are listed in `src/services/modelRegistry.ts`; the Models card, downloads, device checks and the worker all
+read from it.
+
+1. Add an entry to `CHAT_MODELS`: the Hugging Face repo (`onnx-community/…-ONNX`), the commit to pin (`revision`, the
+   full 40-character SHA from the repo's history), and its builds best first, each with the download size from the
+   repo's file list. Start with `status: 'coming-soon'`.
+2. Check it loads in the browser with `AutoModelForCausalLM` on each build, then run the notes-accuracy set against it.
+3. Switch it to `status: 'available'` with its measured `accuracy` only if it scores at least as well as the default.
+
+An Avatar can be tied to a model with `modelKey` on its persona; switching to that Avatar loads the model if the device
+can run it.

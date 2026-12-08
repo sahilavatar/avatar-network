@@ -2,7 +2,8 @@ import React from 'react';
 import { AlertTriangle, Download, Loader2, RotateCcw, Wifi } from 'lucide-react';
 import { ModelWorkerState } from '../../services/aiWorkerClient';
 import { DeviceReport } from '../../services/deviceCheck';
-import { CHAT_MODEL, downloadBytesFor, formatGb } from '../../services/modelConfig';
+import { downloadBytesFor, formatGb } from '../../services/modelConfig';
+import { getChatModel } from '../../services/modelRegistry';
 
 interface SetupCardProps {
   avatarName: string;
@@ -30,7 +31,7 @@ export const SetupCard: React.FC<SetupCardProps> = ({ avatarName, device, model,
     return (
       <div className="space-y-2" role="status" aria-live="polite">
         <p>
-          Downloading {CHAT_MODEL.label}… you can keep adding notes or practising. I’ll answer your question as soon as it’s ready.
+          Downloading {model.chatLabel}… you can keep adding notes or practising. I’ll answer your question as soon as it’s ready.
         </p>
         <div className="max-w-sm">
           <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -103,11 +104,11 @@ export const SetupCard: React.FC<SetupCardProps> = ({ avatarName, device, model,
     );
   }
 
-  const size = formatGb(downloadBytesFor(device.webgpu, device.shaderF16));
+  const size = formatGb(downloadBytesFor(getChatModel(model.chatModelKey), device.webgpu, device.shaderF16));
   return (
     <div className="space-y-3">
       <p>
-        To answer questions, {avatarName} needs a one-time download of {CHAT_MODEL.label} (≈{size}). It runs privately in this
+        To answer questions, {avatarName} needs a one-time download of {model.chatLabel} (≈{size}). It runs privately in this
         browser, and nothing you ask leaves your device.
       </p>
       {device.tier === 'slow' && (

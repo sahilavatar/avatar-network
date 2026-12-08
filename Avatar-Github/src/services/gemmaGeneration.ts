@@ -1,7 +1,7 @@
 import { Persona, TeachingStyle, Passage, SourceDocument, QuizQuestion, ToolExecutionResult, SubjectId, ChatMessage } from '../types';
 import { RetrievalResult, VectorSearchResult } from './embeddingGemma';
 import { aiWorkerClient, ChatTurn } from './aiWorkerClient';
-import { CHAT_MODEL } from './modelConfig';
+import { getChatModel } from './modelRegistry';
 import { extractPinpointSnippet } from './textSearch';
 
 type HistoryMessage = { role: ChatMessage['role']; text: string };
@@ -77,7 +77,7 @@ export function calculateGroundedness(answer: string, passages: Passage[]): numb
 
 export function modelLabel(): string {
   const { device } = aiWorkerClient.getState();
-  return `${CHAT_MODEL.label} · ${device === 'webgpu' ? 'WebGPU' : 'CPU (WASM)'}`;
+  return `${aiWorkerClient.getState().chatLabel} · ${device === 'webgpu' ? 'WebGPU' : 'CPU (WASM)'}`;
 }
 
 export function selectRelevantHits(retrieval: RetrievalResult): VectorSearchResult[] {
@@ -433,7 +433,7 @@ export async function generateGroundedQuiz(topic: string, passage: Passage, subj
         passageId: passage.id,
         passageSnippet: passage.section,
         difficulty: 'medium',
-        sourceTitle: `Written by ${CHAT_MODEL.label} from ${passage.sourceTitle}`,
+        sourceTitle: `Written by ${aiWorkerClient.getState().chatLabel} from ${passage.sourceTitle}`,
         sourceId: passage.srcId
       };
     }
@@ -585,15 +585,16 @@ export interface ContextUsage {
 }
 
 /** How full the model's context window was for the latest answer in this chat */
-export function contextUsage(messages: ChatMessage[]): ContextUsage | null {
+/** Context use of the latest answer, against the window of the chat model that wrote it (default: the active one) */
+export function contextUsage(messages: ChatMessage[], contextWindow = getChatModel(aiWorkerClient.getState().chatModelKey).contextWindow): ContextUsage | null {
   const last = [...messages].reverse().find(m => m.aiGenerated && m.metrics?.tokensIn);
   if (!last?.metrics) return null;
   const usedTokens = last.metrics.tokensIn + last.metrics.tokensOut;
   const conversational = messages.filter(m => (m.role === 'user' || m.role === 'persona') && m.text).length;
   return {
     usedTokens,
-    windowTokens: CHAT_MODEL.contextWindow,
-    pct: Math.min(100, Math.round((usedTokens / CHAT_MODEL.contextWindow) * 1000) / 10),
+    windowTokens: contextWindow,
+    pct: Math.min(100, Math.round((usedTokens / contextWindow) * 1000) / 10),
     historyTrimmed: conversational > MAX_HISTORY_TURNS + 1
   };
 }

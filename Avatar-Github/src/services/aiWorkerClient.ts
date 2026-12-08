@@ -1,4 +1,5 @@
-import { CHAT_MODEL, EMBEDDING_MODEL, MODELS_READY_FLAG } from './modelConfig';
+import { EMBEDDING_MODEL } from './modelConfig';
+import { buildsFor, getChatModel, isModelDownloaded, saveSelectedChatModel, selectedChatModel, setModelDownloaded } from './modelRegistry';
 import { describeLoadError } from './loadErrors';
 import type { ChatTurn, ModelRole, WorkerRequest, WorkerResponse } from '../workers/aiWorkerProtocol';
 
@@ -11,12 +12,14 @@ export interface ModelWorkerState {
   progressPct: number;
   stageMessage?: string;
   activeFile?: string;
+  // modelRegistry key of the chat model loaded (or being loaded)
+  chatModelKey: string;
   chatLabel: string;
   embedderLabel: string;
   device?: 'webgpu' | 'wasm';
   dtype?: string;
   errorMessage?: string;
-  // Models were fully downloaded on a previous visit, so loading comes from browser cache
+  // The selected chat model was fully downloaded on a previous visit, so loading comes from browser cache
   previouslyDownloaded: boolean;
 }
 
@@ -34,14 +37,6 @@ interface PendingRequest {
   onToken?: (text: string) => void;
   streamed?: string;
 }
-
-const readFlag = () => {
-  try {
-    return localStorage.getItem(MODELS_READY_FLAG) === 'true';
-  } catch {
-    return false;
-  }
-};
 
 const ROLES: ModelRole[] = ['embed', 'chat'];
 
@@ -72,9 +67,10 @@ class AIWorkerClient {
     loadedBytes: 0,
     totalBytes: 0,
     progressPct: 0,
-    chatLabel: CHAT_MODEL.label,
+    chatModelKey: selectedChatModel().key,
+    chatLabel: selectedChatModel().label,
     embedderLabel: EMBEDDING_MODEL.label,
-    previouslyDownloaded: readFlag()
+    previouslyDownloaded: isModelDownloaded(selectedChatModel().key)
   };
 
   private gpuCheck: Promise<boolean> | null = null;
@@ -120,7 +116,9 @@ class AIWorkerClient {
 
   private freshProgress(): Record<ModelRole, RoleProgress> {
     // Refined by the worker's real progress once files start downloading
-    const chatGuess = this.hasWebGpuApi() ? CHAT_MODEL.bytesByDtype.q4f16 : CHAT_MODEL.bytesByDtype.int8;
+    // Runs during construction too, before state exists
+    const spec = getChatModel(this.state?.chatModelKey ?? selectedChatModel().key);
+    const chatGuess = (buildsFor(spec, { webgpu: this.hasWebGpuApi(), shaderF16: true })[0] ?? spec.builds[spec.builds.length - 1]).bytes;
     return {
       embed: { loaded: 0, total: EMBEDDING_MODEL.bytes, ready: false },
       chat: { loaded: 0, total: chatGuess, ready: false }
@@ -133,12 +131,7 @@ class AIWorkerClient {
 
     this.terminateWorkers();
     this.progress = this.freshProgress();
-    this.readyPromise = new Promise<void>((resolve, reject) => {
-      this.resolveReady = resolve;
-      this.rejectReady = reject;
-    });
-    // Callers that don't await start() shouldn't trigger unhandled rejections
-    this.readyPromise.catch(() => undefined);
+    this.newReadyPromise();
 
     this.update({
       status: 'loading',
@@ -150,17 +143,85 @@ class AIWorkerClient {
     });
 
     try {
-      for (const role of ROLES) {
-        const worker = new Worker(new URL('../workers/ai.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = (e: MessageEvent<WorkerResponse>) => this.handleMessage(role, e.data);
-        worker.onerror = (e) => this.fail(e.message || 'The model worker crashed');
-        this.workers[role] = worker;
-        this.post(role, { type: 'load', role, abortFlag: role === 'chat' ? (this.abortFlag?.buffer as SharedArrayBuffer | undefined) : undefined });
-      }
+      ROLES.forEach((role) => this.spawn(role));
     } catch (err) {
       this.fail(err instanceof Error ? err.message : 'Web Workers are not supported in this browser');
     }
-    return this.readyPromise;
+    return this.readyPromise!;
+  }
+
+  private newReadyPromise() {
+    this.readyPromise = new Promise<void>((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.rejectReady = reject;
+    });
+    // Callers that don't await start() shouldn't trigger unhandled rejections
+    this.readyPromise.catch(() => undefined);
+  }
+
+  private spawn(role: ModelRole) {
+    const worker = new Worker(new URL('../workers/ai.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<WorkerResponse>) => this.handleMessage(role, e.data);
+    worker.onerror = (e) => this.fail(e.message || 'The model worker crashed');
+    this.workers[role] = worker;
+    this.post(
+      role,
+      role === 'chat'
+        ? { type: 'load', role, chatModelKey: this.state.chatModelKey, abortFlag: this.abortFlag?.buffer as SharedArrayBuffer | undefined }
+        : { type: 'load', role }
+    );
+  }
+
+  /**
+   * Makes `key` the chat model. Before the first download it only changes the choice; once models are
+   * loaded it swaps the chat worker and keeps the search model running. Resolves when the new model is ready.
+   */
+  public switchChatModel(key: string): Promise<void> {
+    const spec = getChatModel(key);
+    if (spec.status !== 'available') return Promise.reject(new Error(`${spec.label} isn't available yet`));
+    if (this.pending.size > 0) return Promise.reject(new Error('Wait for the current answer to finish, then switch models'));
+    saveSelectedChatModel(spec.key);
+    const unchanged = spec.key === this.state.chatModelKey;
+    this.update({ chatModelKey: spec.key, chatLabel: spec.label, previouslyDownloaded: isModelDownloaded(spec.key) });
+    if (this.state.status === 'idle') return Promise.resolve();
+    if (unchanged && this.state.status !== 'error') return this.readyPromise ?? Promise.resolve();
+    if (this.state.status === 'error' || !this.workers.embed) {
+      // Nothing healthy to keep: load both again with the new choice
+      this.readyPromise = null;
+      return this.start();
+    }
+
+    this.workers.chat?.terminate();
+    this.workers.chat = null;
+    this.progress.chat = this.freshProgress().chat;
+    this.newReadyPromise();
+    this.update({ status: 'loading', progressPct: 0, stageMessage: `Loading ${spec.label}…`, errorMessage: undefined });
+    try {
+      this.spawn('chat');
+    } catch (err) {
+      this.fail(err instanceof Error ? err.message : 'Could not start the model worker');
+    }
+    return this.readyPromise!;
+  }
+
+  /** Deletes one chat model's downloaded files; the search model and other chat models stay */
+  public async removeModel(key: string) {
+    const { id } = getChatModel(key);
+    if (key === this.state.chatModelKey && this.state.status !== 'idle') {
+      this.terminateWorkers();
+      this.readyPromise = null;
+      this.update({ status: 'idle', loadedBytes: 0, totalBytes: 0, progressPct: 0 });
+    }
+    setModelDownloaded(key, false);
+    try {
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) if (req.url.includes(`/${id}/`)) await cache.delete(req);
+      }
+    } catch {
+      // Nothing cached or storage unavailable
+    }
+    if (key === this.state.chatModelKey) this.update({ previouslyDownloaded: false });
   }
 
   private terminateWorkers() {
@@ -216,11 +277,7 @@ class AIWorkerClient {
           this.publishProgress();
           break;
         }
-        try {
-          localStorage.setItem(MODELS_READY_FLAG, 'true');
-        } catch {
-          // Storage unavailable; the next visit just shows the download button again
-        }
+        setModelDownloaded(this.state.chatModelKey, true);
         // Ask the browser not to evict the ~1 GB of weights when space runs low
         navigator.storage?.persist?.().catch(() => undefined);
         this.update({ status: 'ready', progressPct: 100, stageMessage: undefined, previouslyDownloaded: true });
@@ -310,7 +367,7 @@ class AIWorkerClient {
     this.terminateWorkers();
     this.readyPromise = null;
     try {
-      localStorage.removeItem(MODELS_READY_FLAG);
+      setModelDownloaded(this.state.chatModelKey, false);
       const names = await caches.keys();
       await Promise.all(names.filter((n) => n.includes('transformers')).map((n) => caches.delete(n)));
     } catch {

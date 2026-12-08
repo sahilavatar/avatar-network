@@ -3,17 +3,20 @@
  * Reads PDF ArrayBuffers and extracts clean readable text strings
  */
 
+/** pdf.js, with its worker loaded from cdnjs at the same version (shared by text extraction and the PDF tools) */
+export async function loadPdfJs() {
+  const pdfjsLib = await import('pdfjs-dist');
+  if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.10.38'}/pdf.worker.min.mjs`;
+  }
+  return pdfjsLib;
+}
+
 export async function extractTextFromPdf(file: File): Promise<string> {
   try {
     const arrayBuffer = await file.arrayBuffer();
 
-    // Try loading pdfjs-dist
-    const pdfjsLib = await import('pdfjs-dist');
-
-    // Configure worker
-    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.10.38'}/pdf.worker.min.mjs`;
-    }
+    const pdfjsLib = await loadPdfJs();
 
     const loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(arrayBuffer),

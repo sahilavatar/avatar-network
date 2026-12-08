@@ -4,6 +4,8 @@ export type TeachingStyle = 'scaffolding' | 'guided' | 'mastery';
 
 export interface Persona {
   id: string;
+  // modelRegistry key this Avatar runs on; absent = the model chosen in Models
+  modelKey?: string;
   name: string;
   title: string;
   subject: SubjectId;

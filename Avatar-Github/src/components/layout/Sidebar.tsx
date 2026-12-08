@@ -4,6 +4,7 @@ import { Persona, SubjectId } from '../../types';
 import { Conversation, groupByRecency } from '../../services/conversations';
 import { AvatarImage } from '../ui/overlays';
 import { ProgressRing } from '../ui/ProgressRing';
+import { TOOLS, type ToolId } from '../../tools/registry';
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -16,6 +17,7 @@ interface SidebarProps {
   onSelectConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   onOpenModels: () => void;
+  onOpenTool: (id: ToolId) => void;
 }
 
 const navButton =
@@ -30,7 +32,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNewChat,
   onSelectConversation,
   onDeleteConversation,
-  onOpenModels
+  onOpenModels,
+  onOpenTool
 }) => {
   const groups = groupByRecency(conversations);
 
@@ -58,6 +61,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
             />
           )}
         </button>
+      </div>
+
+      <div className="px-2 mt-3" role="group" aria-labelledby="tools-heading">
+        <h3 id="tools-heading" className="px-3 py-1 text-[11px] font-semibold text-slate-400">
+          Tools
+        </h3>
+        {TOOLS.map((t) => (
+          <button key={t.id} type="button" onClick={() => onOpenTool(t.id)} className={navButton}>
+            <t.Icon size={18} />
+            {t.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="px-2 mt-3">
         <a href="about.html" className={navButton}>
           <Info className="w-[18px] h-[18px]" />
           About

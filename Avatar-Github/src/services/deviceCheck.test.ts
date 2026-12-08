@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { classifyDevice, DeviceFacts } from './deviceCheck';
 import { downloadBytesFor } from './modelConfig';
+import { getChatModel } from './modelRegistry';
 
 const laptop: DeviceFacts = {
   webgpu: true,
@@ -39,7 +40,8 @@ describe('classifyDevice', () => {
   });
 
   test('download size follows the dtype the worker picks', () => {
-    expect(downloadBytesFor(true, true)).toBeLessThan(downloadBytesFor(true, false));
-    expect(downloadBytesFor(true, false)).toBeLessThan(downloadBytesFor(false, false));
+    const gemma = getChatModel('gemma3-1b');
+    expect(downloadBytesFor(gemma, true, true)).toBeLessThan(downloadBytesFor(gemma, true, false));
+    expect(downloadBytesFor(gemma, true, false)).toBeLessThan(downloadBytesFor(gemma, false, false));
   });
 });

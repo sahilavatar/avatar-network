@@ -60,11 +60,14 @@ import { GoalsPanel } from './components/panels/GoalsPanel';
 import { SkillsPanel } from './components/panels/SkillsPanel';
 import { MyAvatarPanel, ThemePreference } from './components/panels/MyAvatarPanel';
 import { ModelsModal } from './components/ModelsModal';
+import { ToolDialog } from './tools/ToolDialog';
+import type { ToolId } from './tools/registry';
 import { Sheet } from './components/ui/overlays';
 import { ProgressRing } from './components/ui/ProgressRing';
 import { SetupCard } from './components/onboarding/SetupCard';
 import { useDeviceReport } from './components/onboarding/useSetupState';
 import { downloadBytesFor, formatGb } from './services/modelConfig';
+import { fitsDevice, getChatModel } from './services/modelRegistry';
 import { PassageViewerSheet } from './components/PassageViewerSheet';
 import { KnowledgeFolderModal } from './components/KnowledgeFolderModal';
 import { CreateAvatarModal } from './components/CreateAvatarModal';
@@ -219,6 +222,7 @@ export default function App() {
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightPanel, setRightPanel] = useState<RightPanelId | null>(null);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const [openTool, setOpenTool] = useState<ToolId | null>(null);
   const [createAvatarOpen, setCreateAvatarOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [viewingPassage, setViewingPassage] = useState<Passage | null>(null);
@@ -638,6 +642,11 @@ export default function App() {
   const switchAvatar = (id: SubjectId) => {
     if (id === currentSubject) return;
     setCurrentSubject(id);
+    // An Avatar tied to a model brings it along, if it's available and this device can run it
+    const wanted = allPersonas[id]?.modelKey ? getChatModel(allPersonas[id].modelKey) : null;
+    if (wanted && wanted.key !== modelState.chatModelKey && wanted.status === 'available' && (!device || fitsDevice(wanted, device))) {
+      aiWorkerClient.switchChatModel(wanted.key).catch((err) => showNotice(err instanceof Error ? err.message : String(err)));
+    }
     if (activeConversation && activeConversation.messages.length > 0) setActiveConversationId(null);
     setFollowUpChips([]);
   };
@@ -793,7 +802,7 @@ export default function App() {
       ? undefined
       : device.tier === 'unsuitable'
         ? 'This device can’t run the AI chat. Practice questions and calculators still work here.'
-        : `The AI model downloads the first time you ask a question (≈${formatGb(downloadBytesFor(device.webgpu, device.shaderF16))}, once).`;
+        : `The AI model downloads the first time you ask a question (≈${formatGb(downloadBytesFor(getChatModel(modelState.chatModelKey), device.webgpu, device.shaderF16))}, once).`;
   const panelTitle = RIGHT_PANELS.find((p) => p.id === rightPanel)?.title ?? '';
   const activeGoalCount = avatarGoals.filter((g) => !g.done).length;
 
@@ -810,6 +819,10 @@ export default function App() {
       onOpenModels={() => {
         setLeftOpen(false);
         setModelsOpen(true);
+      }}
+      onOpenTool={(id) => {
+        setLeftOpen(false);
+        setOpenTool(id);
       }}
     />
   );
@@ -1008,6 +1021,12 @@ export default function App() {
       </Sheet>
 
       <ModelsModal open={modelsOpen} onClose={() => setModelsOpen(false)} />
+      <ToolDialog
+        toolId={openTool}
+        onClose={() => setOpenTool(null)}
+        avatarName={currentPersona.name.split(' ')[0]}
+        onAddToNotebook={(name, text) => handleFileUpload([new File([text], name, { type: 'text/plain' })])}
+      />
       <PassageViewerSheet
         passage={viewingPassage}
         sources={sources}
