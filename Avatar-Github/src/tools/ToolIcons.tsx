@@ -77,3 +77,17 @@ export const SplitPdfIcon: React.FC<IconProps> = (p) => (
     )}
   </Frame>
 );
+
+/** Scientific calculator: a calculator with a display and keys */
+export const CalculatorIcon: React.FC<IconProps> = (p) => (
+  <Frame {...p}>
+    {() => (
+      <>
+        <rect x="4.5" y="2.5" width="15" height="19" rx="2.5" />
+        <rect x="7.5" y="5.5" width="9" height="4" rx="1" />
+        <path d="M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01M8 19h.01M12 19h.01" strokeWidth="2.2" />
+        <path d="M16 15.5v4" />
+      </>
+    )}
+  </Frame>
+);

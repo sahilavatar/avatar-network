@@ -28,6 +28,9 @@ The left bar's Tools section holds browser tools that run on the device, each lo
 - **Scan to text (OCR):** photos of notes and scanned PDFs to editable text, with "Add to notebook" for the current
   Avatar. Tesseract (WebAssembly); its engine and English data download from jsDelivr on first use.
 - **Merge PDFs** and **Split PDF** (keep chosen pages, or every page as its own PDF in a zip), with pdf-lib.
+- **Scientific calculator:** trig in degrees or radians, logs, powers, roots, n!, nCr/nPr, science constants,
+  exact fractions and simplified roots (½ + ⅓ = 5/6, √8 = 2√2), memory, history, and "Explain with [Avatar]" to
+  ask the current tutor for the steps. math.js is bundled with the tool, so nothing is fetched.
 
 Tools live in `src/tools/`: add one to `TOOLS` in `registry.ts` with a panel component and an icon in `ToolIcons.tsx`.
 

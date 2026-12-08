@@ -1026,6 +1026,14 @@ export default function App() {
         onClose={() => setOpenTool(null)}
         avatarName={currentPersona.name.split(' ')[0]}
         onAddToNotebook={(name, text) => handleFileUpload([new File([text], name, { type: 'text/plain' })])}
+        onAskAvatar={
+          isGenerating
+            ? undefined
+            : (question) => {
+                setOpenTool(null);
+                handleSendMessage(question);
+              }
+        }
       />
       <PassageViewerSheet
         passage={viewingPassage}

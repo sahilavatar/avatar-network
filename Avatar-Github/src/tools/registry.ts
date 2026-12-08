@@ -1,12 +1,14 @@
 import React from 'react';
-import { MergePdfIcon, OcrIcon, SplitPdfIcon } from './ToolIcons';
+import { CalculatorIcon, MergePdfIcon, OcrIcon, SplitPdfIcon } from './ToolIcons';
 
-export type ToolId = 'ocr' | 'merge-pdf' | 'split-pdf';
+export type ToolId = 'ocr' | 'merge-pdf' | 'split-pdf' | 'calculator';
 
 export interface ToolPanelProps {
   // Adds text to the current Avatar's notebook, as an upload named `name`
   onAddToNotebook: (name: string, text: string) => void;
   avatarName: string;
+  // Closes the tool and asks the current Avatar this question; absent while an answer is being written
+  onAskAvatar?: (question: string) => void;
 }
 
 export interface ToolSpec {
@@ -40,6 +42,13 @@ export const TOOLS: ToolSpec[] = [
     description: 'Keep the pages you need, or save every page as its own PDF. Nothing is uploaded.',
     Icon: SplitPdfIcon,
     Panel: React.lazy(() => import('./panels/SplitPdfTool'))
+  },
+  {
+    id: 'calculator',
+    name: 'Scientific calculator',
+    description: 'Trig, logs, powers, nCr and constants, with exact fractions and roots. Ask your Avatar to explain any answer.',
+    Icon: CalculatorIcon,
+    Panel: React.lazy(() => import('./panels/CalculatorTool'))
   }
 ];
 
